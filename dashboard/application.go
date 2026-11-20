@@ -60,20 +60,19 @@ func loadApplication(content fs.FS) (application, error) {
 	if err := validateDatasetYears(overview.byYear, diversity.byYear, success.byYear, affordability.byYear); err != nil {
 		return application{}, err
 	}
-	layout, err := loadDashboardLayout(content, overview)
-	if err != nil {
-		return application{}, err
-	}
-
-	return application{
+	app := application{
 		content:       content,
 		pages:         pages,
-		layout:        layout,
 		overview:      overview,
 		diversity:     diversity,
 		success:       success,
 		affordability: affordability,
-	}, nil
+	}
+	app.layout, err = loadDashboardLayout(content, app)
+	if err != nil {
+		return application{}, err
+	}
+	return app, nil
 }
 
 func validateDatasetYears(overview map[string]embeddedDataset[overviewDataset], diversity map[string]embeddedDataset[diversityDataset], success map[string]embeddedDataset[successDataset], affordability map[string]embeddedDataset[affordabilityDataset]) error {

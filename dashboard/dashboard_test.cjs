@@ -171,3 +171,82 @@ test("section labels are plain text and update expanded and collapsed accessible
   vm.runInContext('delete dashboardState.layout.sections; applyOverviewSections()', context);
   assert.equal(nodes.get("snapshot-heading").textContent, "Measures");
 });
+
+test("configured tables select and reorder measures across collections without changing data or units", () => {
+  const { context, elements } = overview();
+  context.tables = {
+    values: { title: "Selected values", caption: "Values and reporting periods", measures: [
+      { source: "income", metric: "income_over_110", title: "<em>Higher income</em>", area: "Cost & aid" },
+      { source: "overview", metric: "retention_rate", title: "Returning students" },
+      { source: "race", metric: "black" },
+      { source: "composition", metric: "men_share" },
+      { source: "outcomes", metric: "pell_six_year_graduation" },
+    ] },
+    history: { title: "Access and cost history", caption: "Selected measures over time", measures: [
+      { source: "overview", metric: "pell_share", title: "Pell <share>" },
+      { source: "overview", metric: "average_net_price" },
+    ] },
+  };
+  vm.runInContext("dashboardState.layout.tables = tables; applyOverviewTables()", context);
+  assert.equal(elements.get("#overview-values-summary").textContent, "Selected values");
+  assert.equal(elements.get("#overview-values-caption").textContent, "Values and reporting periods");
+  assert.equal(elements.get("#overview-history-summary").textContent, "Access and cost history");
+  assert.equal(elements.get("#overview-history-caption").textContent, "Selected measures over time");
+  for (const year of [2019, 2020, 2021, 2022, 2023]) {
+    context.dataset = data("overview", year);
+    context.related = {
+      diversity: data("diversity-access", year), success: data("success-equity", year),
+      affordability: data("affordability-resources", year),
+    };
+    vm.runInContext("renderMaristValues(dataset, related)", context);
+    const html = elements.get("#overview-values-body").innerHTML;
+    const rows = html.match(/<tr>.*?<\/tr>/g);
+    assert.equal(rows.length, 5);
+    assert.ok(rows[0].includes("Cost &amp; aid"));
+    assert.ok(rows[0].includes("&lt;em&gt;Higher income&lt;/em&gt;"));
+    const price = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(context.related.affordability.income_bands.at(-1).marist);
+    assert.ok(rows[0].includes(price));
+    assert.ok(rows[1].includes("Returning students"));
+    assert.ok(rows[1].includes(context.dataset.metrics.find((metric) => metric.metric_id === "retention_rate").data_year));
+    assert.ok(rows[2].includes("Black or African American"));
+    assert.ok(rows[3].includes('scope="row">Men</th>'));
+    const outcome = context.related.success.outcomes.find((outcome) => outcome.metric_id === "pell_six_year_graduation");
+    assert.ok(rows[4].includes(outcome.cohort_year));
+    assert.ok(!html.includes("undefined"));
+    assert.ok(!html.includes("<em>"));
+  }
+  context.history = [2019, 2020, 2021, 2022, 2023].map((year) => data("overview", year));
+  vm.runInContext("dashboardState.history = history; renderOverviewTrends()", context);
+  const head = elements.get("#overview-history-head").innerHTML;
+  assert.equal((head.match(/<th /g) || []).length, 3);
+  assert.ok(head.indexOf("Pell &lt;share&gt;") < head.indexOf("Average net price"));
+  const body = elements.get("#overview-history-body").innerHTML;
+  assert.equal((body.match(/<tr>/g) || []).length, 5);
+  assert.equal((body.match(/<td>/g) || []).length, 10);
+  const firstMetric = context.history[0].metrics.find((metric) => metric.metric_id === "pell_share");
+  const share = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 }).format(firstMetric.value / 100);
+  assert.ok(body.includes(`<th scope="row">2019–20</th><td>${share}</td>`));
+  context.related = {};
+  vm.runInContext("renderMaristValues(dataset, related)", context);
+  const missing = elements.get("#overview-values-body").innerHTML;
+  assert.equal((missing.match(/<tr>/g) || []).length, 5);
+  assert.ok(missing.includes("Unavailable"));
+  assert.ok(!missing.includes("undefined"));
+  assert.ok(!missing.includes(priceFor2023()));
+  function priceFor2023() {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(data("affordability-resources", 2023).income_bands.at(-1).marist);
+  }
+});
+
+test("configured table values distinguish zero from unavailable", () => {
+  const { context, elements } = overview();
+  context.dataset = data("overview", 2023);
+  vm.runInContext('dashboardState.layout.tables = { values: { measures: [{ source: "overview", metric: "pell_share" }] } }', context);
+  const metric = context.dataset.metrics.find((metric) => metric.metric_id === "pell_share");
+  metric.value = 0;
+  vm.runInContext("renderMaristValues(dataset, {})", context);
+  assert.ok(elements.get("#overview-values-body").innerHTML.includes("<td>0%</td>"));
+  metric.value = null;
+  vm.runInContext("renderMaristValues(dataset, {})", context);
+  assert.ok(elements.get("#overview-values-body").innerHTML.includes("<td>Unavailable</td>"));
+});

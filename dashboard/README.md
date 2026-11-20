@@ -38,13 +38,32 @@ GitHub Actions.
 ## Configure overview elements
 
 Edit [`web/dashboard.yaml`](web/dashboard.yaml) to choose the overview's
-comparison cards, trend charts, and topic summaries. No JavaScript changes are needed. For example:
+comparison cards, trend charts, topic summaries, and tables. No JavaScript changes are needed. For example:
 
 ```yaml
 sections:
   snapshot:
     title: Marist at a glance
     description: Explore the topics below.
+tables:
+  values:
+    title: View selected Marist values
+    caption: Selected-year access and cost measures
+    measures:
+      - source: overview
+        metric: pell_share
+        title: Pell recipients
+        area: Access
+      - source: income
+        metric: income_over_110
+        title: Net price for families earning over $110,000
+  history:
+    title: View access over time
+    caption: Pell recipient share across final collections
+    measures:
+      - source: overview
+        metric: pell_share
+        title: Pell recipients
 elements:
   - type: summary
     source: diversity
@@ -80,6 +99,36 @@ page defaults. These settings change labels, not section order or visibility;
 removing elements leaves their containing section and tables in place.
 All configured labels render as plain text, including HTML-like text.
 
+`tables.values.measures` selects and orders the selected-year table's rows.
+`tables.history.measures` selects and orders the historical table's measure
+columns; collection years remain rows. Both tables accept optional `title`
+(the disclosure label) and `caption` (the accessible table description).
+Each measure requires `source` and `metric`, with an optional plain-text `title`
+to replace the measure label. Values-table measures also accept an optional
+`area` label. Units, numeric values, and reporting periods come from the datasets
+and cannot be overridden. The two tables are independent of the visible cards
+and charts, and do not change exports.
+
+The values table supports these sources and metric IDs:
+
+| Source | Metric IDs |
+| --- | --- |
+| `overview` | The six overview metric IDs listed below |
+| `composition` | `women_share`, `men_share` |
+| `race` | `white`, `black`, `hispanic`, `asian`, `pacific_islander`, `american_indian`, `multiracial`, `unknown`, `nonresident` |
+| `outcomes` | `retention`, `four_year_graduation`, `six_year_graduation`, `pell_six_year_graduation` |
+| `income` | `income_0_30`, `income_30_48`, `income_48_75`, `income_75_110`, `income_over_110` |
+
+The history table supports only `overview`. Each source/metric pair may appear
+once per table. Keep at least one measure in each configured table; remove a
+table's entire configuration to retain its original default contents. Removing
+one measure hides only that row or column. A metric ID must exist in every
+embedded collection. Race and ethnicity values remain normalized shares;
+outcomes retain their own cohort or data year. Missing related datasets produce
+unavailable rows rather than dropping configured measures or showing zero. Add
+a `title` when a friendly label is needed even while its source is unavailable;
+otherwise the metric ID is used if the dataset's label cannot be loaded.
+
 Available metric IDs:
 
 - `undergraduate_enrollment`
@@ -96,8 +145,8 @@ The validated layout is available at `GET /api/v1/dashboard-layout`.
 
 After editing, restart `go run .`, or rebuild and redeploy the binary: the YAML
 is embedded with the other web files. Configuration covers the overview's
-comparison cards, trend charts, topic summaries, and the three section labels.
-Tables, topic pages, and CSV/PDF exports retain their existing content. Adding
+comparison cards, trend charts, topic summaries, the two overview tables, and
+the three section labels. Topic pages and CSV/PDF exports retain their existing content. Adding
 a new data source or chart type still requires developer work.
 
 For public deployment, terminate HTTPS at a reverse proxy or CDN and enable

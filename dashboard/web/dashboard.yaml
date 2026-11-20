@@ -11,6 +11,88 @@ sections:
   trends:
     title: Enrollment and admissions over time
     description: See how Marist’s size and acceptance rate changed alongside comparison-group medians. Outcome and affordability trends remain on their topic pages.
+# Tables: measures are rows in values, columns in history.
+tables:
+  values:
+    title: View Marist values for this collection
+    caption: Marist selected-year values, with each measure’s reporting period
+    measures:
+      - source: overview
+        metric: undergraduate_enrollment
+        title: "Undergraduate enrollment"
+      - source: overview
+        metric: acceptance_rate
+        title: "Acceptance rate"
+      - source: composition
+        metric: women_share
+        title: "Women"
+      - source: composition
+        metric: men_share
+        title: "Men"
+      - source: race
+        metric: white
+        title: "White"
+      - source: race
+        metric: black
+        title: "Black or African American"
+      - source: race
+        metric: hispanic
+        title: "Hispanic or Latino"
+      - source: race
+        metric: asian
+        title: "Asian"
+      - source: race
+        metric: pacific_islander
+        title: "Native Hawaiian or Other Pacific Islander"
+      - source: race
+        metric: american_indian
+        title: "American Indian or Alaska Native"
+      - source: race
+        metric: multiracial
+        title: "Two or more races"
+      - source: race
+        metric: unknown
+        title: "Race/ethnicity unknown"
+      - source: race
+        metric: nonresident
+        title: "U.S. nonresident"
+      - source: outcomes
+        metric: retention
+        title: "First-year retention"
+      - source: outcomes
+        metric: four_year_graduation
+        title: "Four-year graduation"
+      - source: outcomes
+        metric: six_year_graduation
+        title: "Six-year graduation"
+      - source: outcomes
+        metric: pell_six_year_graduation
+        title: "Pell-recipient graduation"
+      - source: overview
+        metric: average_net_price
+        title: "Average net price"
+      - source: overview
+        metric: pell_share
+        title: "Pell Grant recipient share"
+      - source: income
+        metric: income_0_30
+        title: "Net price, income $0 to $30,000"
+  history:
+    title: View Marist measures across available years
+    caption: Marist headline measures for every available final collection
+    measures:
+      - source: overview
+        metric: undergraduate_enrollment
+      - source: overview
+        metric: acceptance_rate
+      - source: overview
+        metric: retention_rate
+      - source: overview
+        metric: six_year_graduation_rate
+      - source: overview
+        metric: average_net_price
+      - source: overview
+        metric: pell_share
 elements:
   - type: summary
     source: enrollment

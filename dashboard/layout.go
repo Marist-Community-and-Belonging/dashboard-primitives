@@ -13,6 +13,20 @@ import (
 type dashboardLayout struct {
 	Elements []dashboardElement          `yaml:"elements" json:"elements"`
 	Sections map[string]dashboardSection `yaml:"sections" json:"sections,omitempty"`
+	Tables   map[string]dashboardTable   `yaml:"tables" json:"tables,omitempty"`
+}
+
+type dashboardTable struct {
+	Title    string                  `yaml:"title" json:"title,omitempty"`
+	Caption  string                  `yaml:"caption" json:"caption,omitempty"`
+	Measures []dashboardTableMeasure `yaml:"measures" json:"measures"`
+}
+
+type dashboardTableMeasure struct {
+	Source string `yaml:"source" json:"source"`
+	Metric string `yaml:"metric" json:"metric"`
+	Title  string `yaml:"title" json:"title,omitempty"`
+	Area   string `yaml:"area" json:"area,omitempty"`
 }
 
 type dashboardSection struct {
@@ -29,7 +43,7 @@ type dashboardElement struct {
 	Description string `yaml:"description" json:"description,omitempty"`
 }
 
-func loadDashboardLayout(content fs.FS, overview datasetCollection[overviewDataset]) (dashboardLayout, error) {
+func loadDashboardLayout(content fs.FS, app application) (dashboardLayout, error) {
 	const path = "web/dashboard.yaml"
 	payload, err := fs.ReadFile(content, path)
 	if err != nil {
@@ -80,7 +94,7 @@ func loadDashboardLayout(content fs.FS, overview datasetCollection[overviewDatas
 		if element.Type == "summary" {
 			continue
 		}
-		for year, dataset := range overview.byYear {
+		for year, dataset := range app.overview.byYear {
 			found := false
 			for _, metric := range dataset.dataset.Metrics {
 				if metric.MetricID == element.Metric && strings.TrimSpace(element.Metric) != "" {
@@ -93,5 +107,60 @@ func loadDashboardLayout(content fs.FS, overview datasetCollection[overviewDatas
 			}
 		}
 	}
+	if err := validateDashboardTables(layout.Tables, app); err != nil {
+		return layout, fmt.Errorf("%s: %w", path, err)
+	}
 	return layout, nil
+}
+
+func validateDashboardTables(tables map[string]dashboardTable, app application) error {
+	for name, table := range tables {
+		if name != "values" && name != "history" {
+			return fmt.Errorf("unknown table %q; use values or history", name)
+		}
+		if len(table.Measures) == 0 {
+			return fmt.Errorf("table %s: measures must contain at least one entry", name)
+		}
+		seen := make(map[string]bool)
+		for index, measure := range table.Measures {
+			label := fmt.Sprintf("table %s: measure %d", name, index+1)
+			if name == "history" && (measure.Source != "overview" || measure.Area != "") {
+				return fmt.Errorf("%s: history supports only overview measures and cannot use area", label)
+			}
+			key := measure.Source + ":" + measure.Metric
+			if seen[key] {
+				return fmt.Errorf("%s: duplicate %s", label, key)
+			}
+			seen[key] = true
+			for year, overview := range app.overview.byYear {
+				found := false
+				switch measure.Source {
+				case "overview":
+					for _, metric := range overview.dataset.Metrics {
+						found = found || metric.MetricID == measure.Metric
+					}
+				case "composition":
+					found = measure.Metric == "women_share" || measure.Metric == "men_share"
+				case "race":
+					for _, category := range app.diversity.byYear[year].dataset.Categories {
+						found = found || category.CategoryID == measure.Metric
+					}
+				case "outcomes":
+					for _, outcome := range app.success.byYear[year].dataset.Outcomes {
+						found = found || outcome.MetricID == measure.Metric
+					}
+				case "income":
+					for _, band := range app.affordability.byYear[year].dataset.IncomeBands {
+						found = found || band.BandID == measure.Metric
+					}
+				default:
+					return fmt.Errorf("%s: unknown source %q; use overview, composition, race, outcomes, or income", label, measure.Source)
+				}
+				if !found || strings.TrimSpace(measure.Metric) == "" {
+					return fmt.Errorf("%s: unknown measure %q for source %s in collection %s", label, measure.Metric, measure.Source, year)
+				}
+			}
+		}
+	}
+	return nil
 }

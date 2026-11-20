@@ -102,30 +102,52 @@ function renderDashboardSnapshot(dataset, related) {
     .map((element) => snapshotCard({ ...summaries[element.source], ...element })));
 }
 
+function tableText(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+}
+
+function applyOverviewTables() {
+  Object.entries(dashboardState.layout.tables || {}).forEach(([name, config]) => {
+    if (config.title) document.querySelector(`#overview-${name}-summary`).textContent = config.title;
+    if (config.caption) document.querySelector(`#overview-${name}-caption`).textContent = config.caption;
+  });
+}
+
 function renderMaristValues(dataset, related) {
   const rows = [];
-  const add = (area, name, value, unit, period) => rows.push(`<tr><td>${area}</td><th scope="row">${name}</th><td>${formatValue(value, unit)}</td><td>${period || "Unavailable"}</td></tr>`);
+  const add = (source, metric, area, name, value, unit, period) => rows.push({ source, metric, area, name, value, unit, period });
   const enrollment = dataset.metrics.find((metric) => metric.metric_id === "undergraduate_enrollment");
+  const addOverview = (area, metric) => add("overview", metric.metric_id, area, metric.display_name, metric.value, metric.unit, metric.data_year);
   dataset.metrics.filter((metric) => ["undergraduate_enrollment", "acceptance_rate"].includes(metric.metric_id))
-    .forEach((metric) => add("Enrollment and admissions", metric.display_name, metric.value, metric.unit, metric.data_year));
+    .forEach((metric) => addOverview("Enrollment and admissions", metric));
   const composition = related.diversity?.groups.find((group) => group.group === "marist");
-  add("Student composition", "Women", composition?.women_share, "percent", enrollment.data_year);
-  add("Student composition", "Men", composition?.men_share, "percent", enrollment.data_year);
+  add("composition", "women_share", "Student composition", "Women", composition?.women_share, "percent", enrollment.data_year);
+  add("composition", "men_share", "Student composition", "Men", composition?.men_share, "percent", enrollment.data_year);
   if (related.diversity) {
-    related.diversity.categories.forEach((category) => add("Race and ethnicity", category.display_name, composition?.normalized_shares[category.category_id], "percent", related.diversity.data_year));
+    related.diversity.categories.forEach((category) => add("race", category.category_id, "Race and ethnicity", category.display_name, composition?.normalized_shares[category.category_id], "percent", related.diversity.data_year));
   } else {
-    add("Race and ethnicity", "Undergraduate composition", null, "percent", enrollment.data_year);
+    add("race", "", "Race and ethnicity", "Undergraduate composition", null, "percent", enrollment.data_year);
   }
   if (related.success) {
-    related.success.outcomes.forEach((outcome) => add("Student outcomes", outcome.display_name, outcome.value, "percent", outcome.cohort_year || outcome.data_year));
+    related.success.outcomes.forEach((outcome) => add("outcomes", outcome.metric_id, "Student outcomes", outcome.display_name, outcome.value, "percent", outcome.cohort_year || outcome.data_year));
   } else {
-    add("Student outcomes", "Outcome data", null, "percent", null);
+    add("outcomes", "", "Student outcomes", "Outcome data", null, "percent", null);
   }
   dataset.metrics.filter((metric) => ["average_net_price", "pell_share"].includes(metric.metric_id))
-    .forEach((metric) => add("Affordability and access", metric.display_name, metric.value, metric.unit, metric.data_year));
-  const lowestIncome = related.affordability?.income_bands[0];
-  add("Affordability and access", `Net price, income ${lowestIncome?.display_name || "Lowest income band"}`, lowestIncome?.marist, "usd", related.affordability?.headlines[0].data_year);
-  document.querySelector("#overview-values-body").innerHTML = rows.join("");
+    .forEach((metric) => addOverview("Affordability and access", metric));
+  const addIncome = (band) => add("income", band?.band_id, "Affordability and access", `Net price, income ${band?.display_name || "Lowest income band"}`, band?.marist, "usd", related.affordability?.headlines[0]?.data_year);
+  addIncome(related.affordability?.income_bands[0]);
+  const defaultRows = rows.slice();
+  dataset.metrics.filter((metric) => !rows.some((row) => row.source === "overview" && row.metric === metric.metric_id))
+    .forEach((metric) => addOverview("Student outcomes", metric));
+  related.affordability?.income_bands.slice(1).forEach(addIncome);
+  const configured = dashboardState.layout.tables?.values;
+  const displayed = configured ? configured.measures.map((measure) => {
+    const row = rows.find((row) => row.source === measure.source && row.metric === measure.metric);
+    const sourceRow = rows.find((row) => row.source === measure.source);
+    return { ...row, area: measure.area || row?.area || sourceRow?.area, name: measure.title || row?.name || measure.metric };
+  }) : defaultRows;
+  document.querySelector("#overview-values-body").innerHTML = displayed.map((row) => `<tr><td>${tableText(row.area)}</td><th scope="row">${tableText(row.name)}</th><td>${tableText(formatValue(row.value, row.unit))}</td><td>${tableText(row.period || "Unavailable")}</td></tr>`).join("");
 }
 
 function renderOverviewTrends() {
@@ -147,11 +169,16 @@ function renderOverviewTrends() {
       })),
     });
   });
-  const metrics = dashboardState.history.at(-1).metrics;
-  document.querySelector("#overview-history-head").innerHTML = `<tr><th scope="col">Collection</th>${metrics.map((metric) => `<th scope="col">${metric.display_name}</th>`).join("")}</tr>`;
-  document.querySelector("#overview-history-body").innerHTML = dashboardState.history.map((dataset) => `<tr><th scope="row">${dataset.release.collection_year}</th>${metrics.map(({ metric_id }) => {
+  const latestMetrics = dashboardState.history.at(-1).metrics;
+  const configured = dashboardState.layout.tables?.history;
+  const metrics = configured ? configured.measures.map((measure) => ({
+    ...latestMetrics.find((metric) => metric.metric_id === measure.metric),
+    display_name: measure.title || latestMetrics.find((metric) => metric.metric_id === measure.metric).display_name,
+  })) : latestMetrics;
+  document.querySelector("#overview-history-head").innerHTML = `<tr><th scope="col">Collection</th>${metrics.map((metric) => `<th scope="col">${tableText(metric.display_name)}</th>`).join("")}</tr>`;
+  document.querySelector("#overview-history-body").innerHTML = dashboardState.history.map((dataset) => `<tr><th scope="row">${tableText(dataset.release.collection_year)}</th>${metrics.map(({ metric_id }) => {
     const metric = dataset.metrics.find((item) => item.metric_id === metric_id);
-    return `<td>${formatValue(metric?.value, metric?.unit)}</td>`;
+    return `<td>${tableText(formatValue(metric?.value, metric?.unit))}</td>`;
   }).join("")}</tr>`).join("");
 }
 
@@ -327,6 +354,7 @@ async function loadDashboard() {
     if (!layoutResponse.ok) throw new Error(`Layout request failed with ${layoutResponse.status}`);
     dashboardState.layout = await layoutResponse.json();
     applyOverviewSections();
+    applyOverviewTables();
     const catalog = await setupCollectionYearSelector(loadYear);
     const selectedDataset = await loadYear(catalog.selectedYear);
     dashboardState.history = await fetchDatasetHistory("/api/v1/overview", catalog.releases, selectedDataset);

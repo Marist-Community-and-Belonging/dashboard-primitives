@@ -39,7 +39,7 @@ func TestDashboardLayoutValidation(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			content := fstest.MapFS{"web/dashboard.yaml": {Data: []byte(test.yaml)}}
-			layout, err := loadDashboardLayout(content, app.overview)
+			layout, err := loadDashboardLayout(content, app)
 			if test.want != "" {
 				if err == nil || !strings.Contains(err.Error(), test.want) {
 					t.Fatalf("error = %v, want %q", err, test.want)
@@ -51,13 +51,13 @@ func TestDashboardLayoutValidation(t *testing.T) {
 			}
 		})
 	}
-	if _, err := loadDashboardLayout(fstest.MapFS{}, app.overview); err == nil {
+	if _, err := loadDashboardLayout(fstest.MapFS{}, app); err == nil {
 		t.Fatal("missing YAML was accepted")
 	}
 	collection := app.overview.byYear[app.overview.defaultYear]
 	collection.dataset.Metrics = nil
 	app.overview.byYear[app.overview.defaultYear] = collection
-	if _, err := loadDashboardLayout(webAssets, app.overview); err == nil {
+	if _, err := loadDashboardLayout(webAssets, app); err == nil {
 		t.Fatal("metric missing from one collection was accepted")
 	}
 }
@@ -70,10 +70,76 @@ func TestDefaultSummaryLayout(t *testing.T) {
 	if len(app.layout.Elements) != 13 || len(app.layout.Sections) != 3 {
 		t.Fatalf("unexpected default layout: %+v", app.layout)
 	}
+	if len(app.layout.Tables["values"].Measures) != 20 || len(app.layout.Tables["history"].Measures) != 6 {
+		t.Fatalf("unexpected default tables: %+v", app.layout.Tables)
+	}
 	for index, source := range []string{"enrollment", "diversity", "success", "affordability", "campus"} {
 		if app.layout.Elements[index].Source != source {
 			t.Fatalf("summary %d = %+v, want %s", index, app.layout.Elements[index], source)
 		}
+	}
+}
+
+func TestDashboardTableValidation(t *testing.T) {
+	app, err := loadApplication(webAssets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct{ name, yaml, want string }{
+		{"unknown table", "typo: {measures: []}", "unknown table"},
+		{"empty", "values: {measures: []}", "at least one"},
+		{"unknown field", "values: {columns: []}", "field columns"},
+		{"measure typo", "values: {measures: [{source: overview, metric: pell_share, titel: Access}]}", "field titel"},
+		{"missing source", "values: {measures: [{metric: pell_share}]}", "unknown source"},
+		{"unknown source", "values: {measures: [{source: typo, metric: pell_share}]}", "unknown source"},
+		{"unknown metric", "values: {measures: [{source: overview, metric: typo}]}", "unknown measure"},
+		{"composition metric", "values: {measures: [{source: composition, metric: typo}]}", "unknown measure"},
+		{"race metric", "values: {measures: [{source: race, metric: typo}]}", "unknown measure"},
+		{"outcome metric", "values: {measures: [{source: outcomes, metric: typo}]}", "unknown measure"},
+		{"income metric", "values: {measures: [{source: income, metric: typo}]}", "unknown measure"},
+		{"history source", "history: {measures: [{source: outcomes, metric: retention}]}", "only overview"},
+		{"history area", "history: {measures: [{source: overview, metric: pell_share, area: Access}]}", "cannot use area"},
+		{"duplicate", "values: {measures: [{source: overview, metric: pell_share}, {source: overview, metric: pell_share}]}", "duplicate"},
+		{"valid", "values: {measures: [{source: income, metric: income_over_110, title: Higher income, area: Cost}, {source: overview, metric: retention_rate}]}", ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			payload := "elements: [{type: metric, metric: pell_share}]\ntables:\n  " + test.yaml
+			layout, err := loadDashboardLayout(fstest.MapFS{"web/dashboard.yaml": {Data: []byte(payload)}}, app)
+			if test.want != "" {
+				if err == nil || !strings.Contains(err.Error(), test.want) {
+					t.Fatalf("error = %v, want %q", err, test.want)
+				}
+			} else if err != nil || layout.Tables["values"].Measures[0].Title != "Higher income" {
+				t.Fatalf("layout = %+v, error = %v", layout, err)
+			}
+		})
+	}
+	for _, source := range []string{"race", "outcomes", "income"} {
+		t.Run("missing collection measure "+source, func(t *testing.T) {
+			app, err := loadApplication(webAssets)
+			if err != nil {
+				t.Fatal(err)
+			}
+			year := app.overview.defaultYear
+			switch source {
+			case "race":
+				collection := app.diversity.byYear[year]
+				collection.dataset.Categories = nil
+				app.diversity.byYear[year] = collection
+			case "outcomes":
+				collection := app.success.byYear[year]
+				collection.dataset.Outcomes = nil
+				app.success.byYear[year] = collection
+			case "income":
+				collection := app.affordability.byYear[year]
+				collection.dataset.IncomeBands = nil
+				app.affordability.byYear[year] = collection
+			}
+			if _, err := loadDashboardLayout(webAssets, app); err == nil || !strings.Contains(err.Error(), "unknown measure") {
+				t.Fatalf("missing %s measure accepted: %v", source, err)
+			}
+		})
 	}
 }
 
@@ -90,7 +156,7 @@ func TestDashboardLayoutEndpointUsesYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content["web/dashboard.yaml"].Data = []byte("sections: {snapshot: {title: Overview}}\nelements:\n  - type: trend\n    metric: pell_share\n    title: Access over time\n  - type: summary\n    source: campus\n    title: Campus\n    description: Events\n    link_label: Explore\n")
+	content["web/dashboard.yaml"].Data = []byte("sections: {snapshot: {title: Overview}}\ntables: {history: {title: Access history, measures: [{source: overview, metric: pell_share}]}}\nelements:\n  - type: trend\n    metric: pell_share\n    title: Access over time\n  - type: summary\n    source: campus\n    title: Campus\n    description: Events\n    link_label: Explore\n")
 	router, err := newRouter(content)
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +168,9 @@ func TestDashboardLayoutEndpointUsesYAML(t *testing.T) {
 	}
 	if response.StatusCode() != http.StatusOK || len(layout.Elements) != 2 || layout.Elements[0].Metric != "pell_share" || layout.Elements[1].Source != "campus" || layout.Sections["snapshot"].Title != "Overview" {
 		t.Fatalf("unexpected configured layout: %+v", layout)
+	}
+	if layout.Tables["history"].Title != "Access history" || len(layout.Tables["history"].Measures) != 1 || layout.Tables["history"].Measures[0].Metric != "pell_share" {
+		t.Fatalf("unexpected configured tables: %+v", layout.Tables)
 	}
 	content["web/dashboard.yaml"].Data = []byte("elements: [{type: metric, metric: typo}]")
 	if _, err := newRouter(content); err == nil {
