@@ -392,3 +392,31 @@ func TestProfileRedirectPreservesCollection(t *testing.T) {
 		}
 	}
 }
+
+func TestDatasetExportFilenames(t *testing.T) {
+	router := testRouter(t)
+	for path, name := range map[string]string{
+		"/api/v1/export.csv":                         "overview",
+		"/api/v1/diversity-access/export.csv":        "diversity-access",
+		"/api/v1/success-equity/export.csv":          "success-equity",
+		"/api/v1/affordability-resources/export.csv": "affordability-resources",
+	} {
+		response := testRequest(t, router, http.MethodGet, path+"?year=2021%E2%80%9322")
+		want := `attachment; filename="marist-ipeds-` + name + `-2021.csv"`
+		if response.StatusCode() != http.StatusOK || string(response.Header.Peek("Content-Disposition")) != want {
+			t.Fatalf("%s: status=%d disposition=%q", path, response.StatusCode(), response.Header.Peek("Content-Disposition"))
+		}
+	}
+}
+
+func TestClarifyReportJSONRejectsMissingOrInvalidOverview(t *testing.T) {
+	for _, payload := range []string{
+		`{"intro":"Source.","chapters":[null,{"heading":"Other"}]}`,
+		`{"intro":"Source.","chapters":[{"heading":"Overview","callouts":[]}]}`,
+		`{"intro":"Source.","chapters":[{"heading":"Overview","callouts":[null]}]}`,
+	} {
+		if _, err := clarifyReportJSON([]byte(payload)); err == nil {
+			t.Fatalf("accepted invalid report: %s", payload)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 type application struct {
 	content       fs.FS
 	pages         map[string][]byte
+	layout        dashboardLayout
 	overview      datasetCollection[overviewDataset]
 	diversity     datasetCollection[diversityDataset]
 	success       datasetCollection[successDataset]
@@ -59,10 +60,15 @@ func loadApplication(content fs.FS) (application, error) {
 	if err := validateDatasetYears(overview.byYear, diversity.byYear, success.byYear, affordability.byYear); err != nil {
 		return application{}, err
 	}
+	layout, err := loadDashboardLayout(content, overview)
+	if err != nil {
+		return application{}, err
+	}
 
 	return application{
 		content:       content,
 		pages:         pages,
+		layout:        layout,
 		overview:      overview,
 		diversity:     diversity,
 		success:       success,

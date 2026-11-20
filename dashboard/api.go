@@ -38,7 +38,6 @@ func clarifyReportJSON(payload []byte) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("report chapters are missing")
 	}
-	foundOverview := false
 	for _, raw := range chapters {
 		chapter, ok := raw.(map[string]any)
 		if !ok || chapter["heading"] != "Overview" {
@@ -55,13 +54,9 @@ func clarifyReportJSON(payload []byte) ([]byte, error) {
 		}
 		callout["label"] = "How to read comparison bands"
 		callout["body"] = "Each shaded band shows the middle half of the comparison group. The solid tick is the median (middle institution), the dashed tick is the mean (average), and the red line is Marist."
-		foundOverview = true
-		break
+		return json.Marshal(report)
 	}
-	if !foundOverview {
-		return nil, fmt.Errorf("overview report chapter is missing")
-	}
-	return json.Marshal(report)
+	return nil, fmt.Errorf("overview report chapter is missing")
 }
 
 func registerAPI(api *flare.Router, app application) {
@@ -75,9 +70,11 @@ func registerAPI(api *flare.Router, app application) {
 		})
 	})
 
-	registerDatasetRoutes(api, "/diversity-access", "diversity-access", app.diversity)
-	registerDatasetRoutes(api, "/success-equity", "success-equity", app.success)
-	registerDatasetRoutes(api, "/affordability-resources", "affordability-resources", app.affordability)
+	// Keep the original overview export URL for downstream compatibility.
+	registerDatasetRoutes(api, "/overview", "/export.csv", "overview", app.overview)
+	registerDatasetRoutes(api, "/diversity-access", "/diversity-access/export.csv", "diversity-access", app.diversity)
+	registerDatasetRoutes(api, "/success-equity", "/success-equity/export.csv", "success-equity", app.success)
+	registerDatasetRoutes(api, "/affordability-resources", "/affordability-resources/export.csv", "affordability-resources", app.affordability)
 
 	campusEvents := &campusEventsCache{}
 	api.GET("/campus-involvement/events", func(c *flare.Ctx) {
@@ -90,33 +87,13 @@ func registerAPI(api *flare.Router, app application) {
 		c.JSON(http.StatusOK, payload)
 	})
 
-	// Keep the original overview export URL for downstream compatibility.
-	api.GET("/overview", func(c *flare.Ctx) {
-		dataset, ok := app.overview.selectYear(c)
-		if !ok {
-			return
-		}
-		c.Response.Header.Set("Cache-Control", "public, max-age=300")
-		c.SetContentType("application/json; charset=utf-8")
-		c.SetBody(dataset.json)
-	})
-	api.GET("/export.csv", func(c *flare.Ctx) {
-		dataset, ok := app.overview.selectYear(c)
-		if !ok {
-			return
-		}
-		year := strings.SplitN(dataset.dataset.Release.CollectionYear, "–", 2)[0]
-		c.Response.Header.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="marist-ipeds-overview-%s.csv"`, year))
-		c.SetContentType("text/csv; charset=utf-8")
-		c.SetBody(dataset.csv)
-	})
 	api.GET("/report.pdf", func(c *flare.Ctx) {
 		dataset, ok := app.overview.selectYear(c)
 		if !ok {
 			return
 		}
-		yearLabel := dataset.dataset.Release.CollectionYear
-		year, err := strconv.Atoi(strings.SplitN(yearLabel, "–", 2)[0])
+		yearLabel, _, _ := strings.Cut(dataset.dataset.Release.CollectionYear, "–")
+		year, err := strconv.Atoi(yearLabel)
 		if err != nil {
 			c.SetUserValue("error", err)
 			c.JSON(http.StatusInternalServerError, map[string]any{"error": "report generation failed"})

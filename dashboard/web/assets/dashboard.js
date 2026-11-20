@@ -4,7 +4,7 @@ const formatters = {
   usd: new Intl.NumberFormat("en-US", { maximumFractionDigits: 0, style: "currency", currency: "USD" }),
 };
 
-const dashboardState = { request: 0, history: [] };
+const dashboardState = { request: 0, history: [], layout: { elements: [] } };
 dataTooltip();
 
 function formatValue(value, unit) {
@@ -21,10 +21,36 @@ function titleCase(value) {
   return value.replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function snapshotCard({ title, question, values, note, href, linkLabel }) {
+function overviewElements(type, dataset) {
+  return dashboardState.layout.elements.filter((element) => element.type === type).map((element) => {
+    const metric = dataset.metrics.find((metric) => metric.metric_id === element.metric);
+    return { ...metric, display_name: element.title || metric.display_name, description: element.description || metric.description };
+  });
+}
+
+function applyOverviewSections() {
+  const headings = { snapshot: "snapshot-heading", measures: "headline-heading", trends: "overview-trends-heading" };
+  Object.entries(dashboardState.layout.sections || {}).forEach(([id, config]) => {
+    const title = document.getElementById(headings[id]);
+    const section = title.closest("section");
+    if (config.title) title.textContent = config.title;
+    if (config.description) document.getElementById(`${headings[id]}-description`).textContent = config.description;
+    const button = section.querySelector(".collapse-toggle");
+    if (button) {
+      const expanded = button.getAttribute("aria-expanded") === "true";
+      const label = expanded ? section.dataset.collapseClose || "Collapse section" : section.dataset.collapseOpen || "Expand section";
+      button.setAttribute("aria-label", `${label}: ${title.textContent}`);
+    }
+  });
+}
+
+function snapshotCard({ title, description, values, note, href, link_label }) {
   const article = document.createElement("article");
   article.className = "overview-summary";
-  article.innerHTML = `<header><p>${question}</p><h3>${title}</h3></header><dl>${values.map(({ label, value }) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl><p class="overview-summary-note">${note}</p><a href="${href}">${linkLabel}</a>`;
+  article.innerHTML = `<header><p></p><h3></h3></header><dl>${values.map(({ label, value }) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl><p class="overview-summary-note">${note}</p><a href="${href}"></a>`;
+  article.querySelector("header p").textContent = description;
+  article.querySelector("h3").textContent = title;
+  article.querySelector("a").textContent = link_label;
   return article;
 }
 
@@ -45,48 +71,35 @@ function renderDashboardSnapshot(dataset, related) {
   const lowestIncome = related.affordability?.income_bands[0];
   const campusAvailable = Number.isFinite(related.campus?.event_count);
   const year = encodeURIComponent(dataset.release.collection_year);
-  snapshot.replaceChildren(
-    snapshotCard({
-      title: "Enrollment and admissions",
-      question: "How large and selective is Marist?",
+  const summaries = {
+    enrollment: {
       values: [{ label: "Undergraduates", value: formatValue(enrollment.value, enrollment.unit) }, { label: "Acceptance rate", value: formatValue(acceptance.value, acceptance.unit) }],
       note: `${enrollment.data_year}. Enrollment and admissions are reported directly to IPEDS.`,
       href: "#overview-trends-section",
-      linkLabel: "Explore enrollment and admissions trends",
-    }),
-    snapshotCard({
-      title: "Diversity and access",
-      question: "Who enrolls at Marist?",
+    },
+    diversity: {
       values: [{ label: "Pell recipients", value: formatValue(pell.value, pell.unit) }, { label: "Underrepresented minority", value: Number.isFinite(underrepresentedShare) ? formatValue(underrepresentedShare, "percent") : "Unavailable" }],
       note: maristComposition ? `${related.diversity.data_year}. Underrepresented minority combines Black, Hispanic or Latino, American Indian or Alaska Native, Native Hawaiian or Pacific Islander, and multiracial IPEDS categories.` : "Composition data unavailable for this collection.",
       href: `/diversity-access?year=${year}`,
-      linkLabel: "Explore diversity and access",
-    }),
-    snapshotCard({
-      title: "Success and equity",
-      question: "How do students progress and complete?",
+    },
+    success: {
       values: [{ label: "First-year retention", value: formatValue(retention.value, retention.unit) }, { label: "Six-year graduation", value: formatValue(graduation.value, graduation.unit) }, { label: "Pell-recipient graduation", value: pellGraduation ? formatValue(pellGraduation.value, "percent") : "Unavailable" }],
       note: `${graduation.cohort_year}. Graduation rates follow the entering cohort; subgroup rates are descriptive.`,
       href: `/success-equity?year=${year}`,
-      linkLabel: "Explore success and equity",
-    }),
-    snapshotCard({
-      title: "Affordability",
-      question: "What remains after grants and scholarships?",
+    },
+    affordability: {
       values: [{ label: "Average net price", value: formatValue(netPrice.value, netPrice.unit) }, { label: lowestIncome?.display_name || "Lowest income band", value: lowestIncome ? formatValue(lowestIncome.marist, "usd") : "Unavailable" }],
       note: `${netPrice.data_year}. Income-band values cover students receiving federal student aid (Title IV).`,
       href: `/affordability-resources?year=${year}`,
-      linkLabel: "Explore affordability",
-    }),
-    snapshotCard({
-      title: "Campus involvement",
-      question: "What is happening on campus?",
+    },
+    campus: {
       values: [{ label: "Listed events", value: campusAvailable ? formatters.students.format(related.campus.event_count) : "Unavailable" }, { label: "Active dates", value: campusAvailable ? formatters.students.format(related.campus.days.length) : "Unavailable" }],
       note: campusAvailable ? "Current public CampusGroups feed. Event data are separate from IPEDS and may change throughout the day." : "Current event feed unavailable. Missing events are not shown as zero.",
       href: "/campus-involvement",
-      linkLabel: "Explore campus involvement",
-    }),
-  );
+    },
+  };
+  snapshot.replaceChildren(...dashboardState.layout.elements.filter((element) => element.type === "summary")
+    .map((element) => snapshotCard({ ...summaries[element.source], ...element })));
 }
 
 function renderMaristValues(dataset, related) {
@@ -119,14 +132,11 @@ function renderOverviewTrends() {
   const container = document.querySelector("#overview-trends");
   if (!dashboardState.history.length) return;
   container.replaceChildren();
-  [
-    { id: "undergraduate_enrollment", title: "Undergraduate enrollment", description: "Fall undergraduate headcount." },
-    { id: "acceptance_rate", title: "Acceptance rate", description: "Share of applicants offered admission." },
-  ].forEach((config) => {
-    const metrics = dashboardState.history.map((dataset) => dataset.metrics.find((metric) => metric.metric_id === config.id));
+  overviewElements("trend", dashboardState.history.at(-1)).forEach((config) => {
+    const metrics = dashboardState.history.map((dataset) => dataset.metrics.find((metric) => metric.metric_id === config.metric_id));
     if (metrics.some((metric) => !metric)) return;
     renderTrendChart(container, {
-      title: config.title,
+      title: config.display_name,
       description: config.description,
       unit: metrics[0].unit,
       points: dashboardState.history.map((dataset, index) => ({
@@ -151,7 +161,7 @@ function metricCard(metric) {
   if (!Number.isFinite(metric.value)) article.classList.add("metric-unavailable");
   article.innerHTML = `
     <header class="metric-header">
-      <div><h3>${metric.display_name}</h3><p class="metric-interpretation">${metric.description}</p></div>
+      <div><h3></h3><p class="metric-interpretation"></p></div>
     </header>
     <div class="metric-result">
       <p class="metric-value">${formatValue(metric.value, metric.unit)}</p>
@@ -165,6 +175,8 @@ function metricCard(metric) {
       <div><dt>Aspirant mean</dt><dd>${formatValue(metric.aspirant.mean, metric.unit)}</dd></div>
     </dl>
     <details class="metric-details"><summary>Definition and source</summary><p>${metric.interpretation} Status: ${Number.isFinite(metric.value) ? "reported" : titleCase(metric.status_flag || "unavailable")}. Source: ${metric.source_component}, variable ${metric.source_variable}.</p></details>`;
+  article.querySelector("h3").textContent = metric.display_name;
+  article.querySelector(".metric-interpretation").textContent = metric.description;
   return article;
 }
 
@@ -259,7 +271,7 @@ function renderDataset(dataset, related) {
 
   const grid = document.querySelector("#metric-grid");
   grid.replaceChildren();
-  dataset.metrics.forEach((metric) => {
+  overviewElements("metric", dataset).forEach((metric) => {
     const card = metricCard(metric);
     grid.append(card);
     renderBullet(card.querySelector(".bullet-chart"), metric);
@@ -311,12 +323,16 @@ async function loadYear(year) {
 async function loadDashboard() {
   const status = document.querySelector("#data-status");
   try {
+    const layoutResponse = await fetch("/api/v1/dashboard-layout", { headers: { Accept: "application/json" } });
+    if (!layoutResponse.ok) throw new Error(`Layout request failed with ${layoutResponse.status}`);
+    dashboardState.layout = await layoutResponse.json();
+    applyOverviewSections();
     const catalog = await setupCollectionYearSelector(loadYear);
     const selectedDataset = await loadYear(catalog.selectedYear);
     dashboardState.history = await fetchDatasetHistory("/api/v1/overview", catalog.releases, selectedDataset);
     renderOverviewTrends();
   } catch (error) {
-    status.textContent = "The comparison dataset is temporarily unavailable. Please try again later.";
+    status.textContent = "The dashboard could not be loaded. Please try again later.";
     status.setAttribute("role", "alert");
     console.error(error);
   } finally {

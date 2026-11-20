@@ -27,7 +27,9 @@ function trendValue(value, unit) {
 function renderTrendChart(container, options) {
   const article = document.createElement("article");
   article.className = "trend-card";
-  article.innerHTML = `<div class="trend-heading"><h3>${options.title}</h3><p>${options.description}</p></div><div class="trend-visual"></div>`;
+  article.innerHTML = `<div class="trend-heading"><h3></h3><p></p></div><div class="trend-visual"></div>`;
+  article.querySelector("h3").textContent = options.title;
+  article.querySelector(".trend-heading p").textContent = options.description;
   container.append(article);
 
   const width = 760;

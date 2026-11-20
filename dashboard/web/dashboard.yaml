@@ -1,0 +1,59 @@
+# Overview elements. Reorder entries within each type to change display order.
+# Remove an entry to hide it; add a metric, trend, or summary using the IDs below.
+# Optional title and description override the dataset's labels (plain text).
+sections:
+  snapshot:
+    title: Dashboard at a glance
+    description: Marist at a glance, with links to explore each topic and exact values below.
+  measures:
+    title: How Marist compares now
+    description: Marist values, comparison-group medians and means, and each group’s middle 50%.
+  trends:
+    title: Enrollment and admissions over time
+    description: See how Marist’s size and acceptance rate changed alongside comparison-group medians. Outcome and affordability trends remain on their topic pages.
+elements:
+  - type: summary
+    source: enrollment
+    title: Enrollment and admissions
+    description: How large and selective is Marist?
+    link_label: Explore enrollment and admissions trends
+  - type: summary
+    source: diversity
+    title: Diversity and access
+    description: Who enrolls at Marist?
+    link_label: Explore diversity and access
+  - type: summary
+    source: success
+    title: Success and equity
+    description: How do students progress and complete?
+    link_label: Explore success and equity
+  - type: summary
+    source: affordability
+    title: Affordability
+    description: What remains after grants and scholarships?
+    link_label: Explore affordability
+  - type: summary
+    source: campus
+    title: Campus involvement
+    description: What is happening on campus?
+    link_label: Explore campus involvement
+  - type: metric
+    metric: undergraduate_enrollment
+  - type: metric
+    metric: acceptance_rate
+  - type: metric
+    metric: retention_rate
+  - type: metric
+    metric: six_year_graduation_rate
+  - type: metric
+    metric: average_net_price
+  - type: metric
+    metric: pell_share
+  - type: trend
+    metric: undergraduate_enrollment
+    title: Undergraduate enrollment
+    description: Fall undergraduate headcount.
+  - type: trend
+    metric: acceptance_rate
+    title: Acceptance rate
+    description: Share of applicants offered admission.

@@ -43,7 +43,6 @@ func loadDatasetCollection[T any](content fs.FS, definition datasetDefinition[T]
 		byYear:  make(map[string]embeddedDataset[T], len(paths)),
 		release: definition.release,
 	}
-	latestFinalYear := ""
 	for _, path := range paths {
 		payload, err := fs.ReadFile(content, path)
 		if err != nil {
@@ -65,11 +64,10 @@ func loadDatasetCollection[T any](content fs.FS, definition datasetDefinition[T]
 			return datasetCollection[T]{}, fmt.Errorf("build %s export %s: %w", definition.name, path, err)
 		}
 		collection.byYear[release.CollectionYear] = embeddedDataset[T]{dataset: dataset, json: payload, csv: export}
-		if release.ReleaseType == "final" && release.CollectionYear > latestFinalYear {
-			latestFinalYear = release.CollectionYear
+		if release.ReleaseType == "final" && release.CollectionYear > collection.defaultYear {
+			collection.defaultYear = release.CollectionYear
 		}
 	}
-	collection.defaultYear = latestFinalYear
 	if collection.defaultYear == "" {
 		return datasetCollection[T]{}, fmt.Errorf("no final embedded %s data", definition.name)
 	}
@@ -100,7 +98,7 @@ func (collection datasetCollection[T]) releases() []releaseMetadata {
 	return releases
 }
 
-func registerDatasetRoutes[T any](group *flare.Router, path, exportName string, collection datasetCollection[T]) {
+func registerDatasetRoutes[T any](group *flare.Router, path, exportPath, exportName string, collection datasetCollection[T]) {
 	group.GET(path, func(c *flare.Ctx) {
 		dataset, ok := collection.selectYear(c)
 		if !ok {
@@ -110,12 +108,12 @@ func registerDatasetRoutes[T any](group *flare.Router, path, exportName string, 
 		c.SetContentType("application/json; charset=utf-8")
 		c.SetBody(dataset.json)
 	})
-	group.GET(path+"/export.csv", func(c *flare.Ctx) {
+	group.GET(exportPath, func(c *flare.Ctx) {
 		dataset, ok := collection.selectYear(c)
 		if !ok {
 			return
 		}
-		year := strings.SplitN(collection.release(dataset.dataset).CollectionYear, "–", 2)[0]
+		year, _, _ := strings.Cut(collection.release(dataset.dataset).CollectionYear, "–")
 		c.Response.Header.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="marist-ipeds-%s-%s.csv"`, exportName, year))
 		c.SetContentType("text/csv; charset=utf-8")
 		c.SetBody(dataset.csv)

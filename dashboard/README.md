@@ -35,6 +35,71 @@ Frontend tests require Node.js 22 or later and use only built-in modules.
 From the repository root, `make test` runs frontend and race-enabled Go tests. Pull requests and dashboard changes run tests, vet, and a build in
 GitHub Actions.
 
+## Configure overview elements
+
+Edit [`web/dashboard.yaml`](web/dashboard.yaml) to choose the overview's
+comparison cards, trend charts, and topic summaries. No JavaScript changes are needed. For example:
+
+```yaml
+sections:
+  snapshot:
+    title: Marist at a glance
+    description: Explore the topics below.
+elements:
+  - type: summary
+    source: diversity
+    title: Diversity and access
+    description: Who enrolls at Marist?
+    link_label: Explore diversity and access
+  - type: metric
+    metric: pell_share
+    title: Pell recipients
+  - type: trend
+    metric: retention_rate
+    title: Retention over time
+    description: Share of first-year students returning the next fall.
+```
+
+`metric` creates a comparison card in the measures section; `trend` creates a
+chart in the trends section. Entries appear in file order within each section.
+Add or remove entries to show or hide elements. The same measure can appear once
+as each type. `title` and `description` are optional plain text; omitted labels
+come from the selected dataset.
+
+`summary` creates a topic card in the snapshot section. Choose a `source`:
+`enrollment`, `diversity`, `success`, `affordability`, or `campus`. Supply a
+`title`, `description` (the question above the title), and `link_label`. Reorder
+or remove summary entries to change the snapshot. Each source can appear once.
+Values, reporting periods, source notes, and destinations stay tied to that
+source. Topic links preserve the selected year; campus events show the current
+feed. Missing related data remains unavailable.
+
+The optional `sections` map accepts `snapshot`, `measures`, and `trends`, each
+with optional `title` and `description` text. Omitted section labels retain the
+page defaults. These settings change labels, not section order or visibility;
+removing elements leaves their containing section and tables in place.
+All configured labels render as plain text, including HTML-like text.
+
+Available metric IDs:
+
+- `undergraduate_enrollment`
+- `acceptance_rate`
+- `retention_rate`
+- `six_year_graduation_rate`
+- `average_net_price`
+- `pell_share`
+
+Keep at least one element. The service validates the file at startup and reports
+the element number for unknown types, duplicate entries, and metric IDs missing
+from any collection. Unknown fields and invalid YAML also prevent startup.
+The validated layout is available at `GET /api/v1/dashboard-layout`.
+
+After editing, restart `go run .`, or rebuild and redeploy the binary: the YAML
+is embedded with the other web files. Configuration covers the overview's
+comparison cards, trend charts, topic summaries, and the three section labels.
+Tables, topic pages, and CSV/PDF exports retain their existing content. Adding
+a new data source or chart type still requires developer work.
+
 For public deployment, terminate HTTPS at a reverse proxy or CDN and enable
 gzip or Brotli there. Embedded static assets carry one-hour cache headers.
 

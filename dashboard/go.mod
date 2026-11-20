@@ -6,6 +6,7 @@ require (
 	github.com/Marist-Community-and-Belonging/report-gen-pdf v0.1.2
 	github.com/deglebe/flare v0.1.2
 	github.com/valyala/fasthttp v1.74.0
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (

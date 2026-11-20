@@ -97,11 +97,7 @@ func fetchCampusEvents(feedURL string) (*campusEventsPayload, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read campus events feed: %w", err)
 	}
-	payload, err := parseCampusEventsRSS(body, feedURL, time.Now().UTC())
-	if err != nil {
-		return nil, err
-	}
-	return payload, nil
+	return parseCampusEventsRSS(body, feedURL, time.Now().UTC())
 }
 
 func parseCampusEventsRSS(body []byte, source string, fetchedAt time.Time) (*campusEventsPayload, error) {
@@ -173,9 +169,6 @@ func parseCampusEventTime(value string) (time.Time, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return time.Time{}, fmt.Errorf("empty timestamp")
-	}
-	if parsed, err := time.Parse("2006-01-02T15:04:05.999999999-07:00", value); err == nil {
-		return parsed, nil
 	}
 	return time.Parse(time.RFC3339, value)
 }

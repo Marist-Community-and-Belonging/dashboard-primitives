@@ -37,3 +37,23 @@ func TestParseCampusEventsRSS(t *testing.T) {
 		t.Fatalf("first event incomplete: %+v", payload.Events[0])
 	}
 }
+
+func TestParseCampusEventTimeFormats(t *testing.T) {
+	for value, want := range map[string]string{
+		"2026-09-30T12:00:00-04:00":           "2026-09-30T12:00:00-04:00",
+		"2026-09-30T12:00:00.123456789-04:00": "2026-09-30T12:00:00.123456789-04:00",
+		"2026-09-30T16:00:00Z":                "2026-09-30T16:00:00Z",
+		"2026-09-30T16:00:00.123456789Z":      "2026-09-30T16:00:00.123456789Z",
+		"  2026-09-30T16:00:00Z  ":            "2026-09-30T16:00:00Z",
+	} {
+		got, err := parseCampusEventTime(value)
+		if err != nil || got.Format(time.RFC3339Nano) != want {
+			t.Fatalf("parseCampusEventTime(%q) = %v, %v; want %s", value, got, err, want)
+		}
+	}
+	for _, value := range []string{"", "invalid", "2026-09-30"} {
+		if _, err := parseCampusEventTime(value); err == nil {
+			t.Fatalf("accepted invalid timestamp: %q", value)
+		}
+	}
+}

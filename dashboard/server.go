@@ -35,6 +35,9 @@ func newRouterWithLogger(content fs.FS, logger *slog.Logger) (*flare.Engine, err
 	router.Group("/assets").StaticFS("/", assets)
 
 	registerPages(router, application.pages)
+	router.GET(apiPrefix+"/dashboard-layout", func(c *flare.Ctx) {
+		c.JSON(http.StatusOK, application.layout)
+	})
 	registerAPI(router.Group(apiPrefix), application)
 
 	indexHTML := application.pages["/"]
