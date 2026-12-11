@@ -13,9 +13,10 @@
     <script src="/assets/collapsible.js" defer></script>
     <script src="/assets/year-selector.js" defer></script>
     <script src="/assets/reveals.js" defer></script>
-    <script src="/assets/trends.js?v=d81cd4df" defer></script>
+    <script src="/assets/trends.js?v=122a15c6" defer></script>
     <script src="/assets/loading.js" defer></script>
-    <script src="/assets/dashboard.js?v=d16b6975" defer></script>
+    <script src="/assets/tables.js?v=f6be1763" defer></script>
+    <script src="/assets/dashboard.js?v=97d34629" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to dashboard</a>
@@ -74,7 +75,7 @@
             <table>
               <caption id="overview-values-caption" class="sr-only">Marist selected-year values, with each measure’s reporting period</caption>
               <thead><tr><th scope="col">Area</th><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Data year or cohort</th></tr></thead>
-              <tbody id="overview-values-body"></tbody>
+              <tbody id="overview-values-body" data-layout-table="values"></tbody>
             </table>
           </div>
         </details>
@@ -115,7 +116,7 @@
             <table>
               <caption id="overview-history-caption" class="sr-only">Marist’s six headline measures for every available final collection</caption>
               <thead id="overview-history-head"></thead>
-              <tbody id="overview-history-body"></tbody>
+              <tbody id="overview-history-body" data-layout-table="history"></tbody>
             </table>
           </div>
         </details>

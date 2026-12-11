@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { readFileSync, readdirSync } = require("node:fs");
+const { createHash } = require("node:crypto");
 const { join } = require("node:path");
 const { test } = require("node:test");
 const vm = require("node:vm");
@@ -9,16 +10,23 @@ const data = (name, year) => JSON.parse(readFileSync(join(__dirname, "web/data",
 function overview() {
   const elements = new Map();
   const charts = [];
+  const select = (selector) => {
+    const table = selector.match(/^\[data-layout-table="(.*)"\]$/)?.[1];
+    if (table) {
+      if (table !== "values" && table !== "history") return null;
+      return { closest: (tag) => ({ querySelector: () => select(`#overview-${table}-${tag === "details" ? "summary" : "caption"}`) }) };
+    }
+    if (!elements.has(selector)) elements.set(selector, { innerHTML: "", replaceChildren() { charts.length = 0; } });
+    return elements.get(selector);
+  };
   const context = vm.createContext({
-    document: { querySelector: (selector) => {
-      if (!elements.has(selector)) elements.set(selector, { innerHTML: "", replaceChildren() { charts.length = 0; } });
-      return elements.get(selector);
-    } },
+    document: { querySelector: select },
     dataTooltip() {},
     fetch: () => new Promise(() => {}),
     setupCollectionYearSelector: () => new Promise(() => {}),
     renderTrendChart: (_container, options) => charts.push(options),
   });
+  vm.runInContext(readFileSync(join(__dirname, "web/assets/tables.js"), "utf8"), context);
   vm.runInContext(readFileSync(join(__dirname, "web/assets/dashboard.js"), "utf8"), context);
   vm.runInContext(`dashboardState.layout = { elements: [
     { type: "trend", metric: "undergraduate_enrollment", title: "Undergraduate enrollment" },
@@ -187,7 +195,7 @@ test("configured tables select and reorder measures across collections without c
       { source: "overview", metric: "average_net_price" },
     ] },
   };
-  vm.runInContext("dashboardState.layout.tables = tables; applyOverviewTables()", context);
+  vm.runInContext("dashboardState.layout.tables = tables; applyTableLabels(tables)", context);
   assert.equal(elements.get("#overview-values-summary").textContent, "Selected values");
   assert.equal(elements.get("#overview-values-caption").textContent, "Values and reporting periods");
   assert.equal(elements.get("#overview-history-summary").textContent, "Access and cost history");
@@ -232,10 +240,8 @@ test("configured tables select and reorder measures across collections without c
   assert.equal((missing.match(/<tr>/g) || []).length, 5);
   assert.ok(missing.includes("Unavailable"));
   assert.ok(!missing.includes("undefined"));
-  assert.ok(!missing.includes(priceFor2023()));
-  function priceFor2023() {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(data("affordability-resources", 2023).income_bands.at(-1).marist);
-  }
+  const previousPrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(data("affordability-resources", 2023).income_bands.at(-1).marist);
+  assert.ok(!missing.includes(previousPrice));
 });
 
 test("configured table values distinguish zero from unavailable", () => {
@@ -249,4 +255,28 @@ test("configured table values distinguish zero from unavailable", () => {
   metric.value = null;
   vm.runInContext("renderMaristValues(dataset, {})", context);
   assert.ok(elements.get("#overview-values-body").innerHTML.includes("<td>Unavailable</td>"));
+});
+
+test("overview table labels ignore topic-page tables in the shared YAML layout", () => {
+  const { context, elements } = overview();
+  context.tables = Object.fromEntries([
+    "values", "history", "diversity_composition", "diversity_institutions",
+    "success_outcomes", "success_equity", "affordability_income",
+  ].map((name) => [name, { title: `${name} title`, caption: `${name} caption`, measures: [] }]));
+  vm.runInContext("applyTableLabels(tables)", context);
+  assert.equal(elements.get("#overview-values-summary").textContent, "values title");
+  assert.equal(elements.get("#overview-values-caption").textContent, "values caption");
+  assert.equal(elements.get("#overview-history-summary").textContent, "history title");
+  assert.equal(elements.get("#overview-history-caption").textContent, "history caption");
+});
+
+test("versioned browser scripts match their contents", () => {
+  const web = join(__dirname, "web");
+  for (const page of readdirSync(web).filter((name) => name.endsWith(".html"))) {
+    const html = readFileSync(join(web, page), "utf8");
+    for (const [, script, version] of html.matchAll(/src="\/assets\/([^"?]+)\?v=([a-f0-9]+)"/g)) {
+      const actual = createHash("sha256").update(readFileSync(join(web, "assets", script))).digest("hex").slice(0, 8);
+      assert.equal(version, actual, `${page}: update the cache version for ${script}`);
+    }
+  }
 });

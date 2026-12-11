@@ -96,16 +96,20 @@ function renderIncomeChart(dataset) {
     legend.append("text").attr("class", "scatter-legend-label").attr("x", index * 145 + 11).attr("y", 4).text(key === "marist" ? style.label : `${style.label} median`);
   });
 
-  const body = document.querySelector("#income-table-body");
-  body.replaceChildren();
-  dataset.income_bands.forEach((band) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `<th scope="row">${band.display_name}</th><td>${affordabilityValue(band.marist, "usd")}</td><td>${affordabilityValue(band.peer.median, "usd")}</td><td>${affordabilityValue(band.peer.mean, "usd")}</td><td>${affordabilityValue(band.aspirant.median, "usd")}</td><td>${affordabilityValue(band.aspirant.mean, "usd")}</td>`;
-    body.append(row);
-  });
+  renderIncomeTable(dataset);
 
   const lowestIncome = dataset.income_bands.find((band) => band.band_id === "income_0_30");
   document.querySelector("#income-callout").innerHTML = `<strong>Lowest income band:</strong> ${affordabilityCurrency.format(lowestIncome.marist)} average net price for families earning $30,000 or less.`;
+}
+
+function renderIncomeTable(dataset) {
+  const body = document.querySelector("#income-table-body");
+  body.replaceChildren();
+  tableItems("affordability_income", dataset.income_bands, "band_id").forEach((band) => {
+    const row = document.createElement("tr");
+    row.innerHTML = `<th scope="row">${tableText(band.display_name)}</th><td>${affordabilityValue(band.marist, "usd")}</td><td>${affordabilityValue(band.peer.median, "usd")}</td><td>${affordabilityValue(band.peer.mean, "usd")}</td><td>${affordabilityValue(band.aspirant.median, "usd")}</td><td>${affordabilityValue(band.aspirant.mean, "usd")}</td>`;
+    body.append(row);
+  });
 }
 
 function renderAffordabilityPage(dataset) {
@@ -162,10 +166,14 @@ async function loadAffordabilityYear(year) {
 
 async function loadAffordabilityPage() {
   try {
+    await loadTableLayout();
     const catalog = await setupCollectionYearSelector(loadAffordabilityYear);
     const selectedDataset = await loadAffordabilityYear(catalog.selectedYear);
     renderAffordabilityTrends(await fetchDatasetHistory("/api/v1/affordability-resources", catalog.releases, selectedDataset));
   } catch (error) {
+    const status = document.querySelector("#data-status");
+    status.textContent = "The dashboard could not be loaded. Please try again later.";
+    status.setAttribute("role", "alert");
     console.error(error);
   } finally {
     window.dashboardLoading?.finish();

@@ -13,9 +13,10 @@
     <script src="/assets/collapsible.js" defer></script>
     <script src="/assets/year-selector.js" defer></script>
     <script src="/assets/reveals.js" defer></script>
-    <script src="/assets/trends.js?v=d81cd4df" defer></script>
+    <script src="/assets/trends.js?v=122a15c6" defer></script>
     <script src="/assets/loading.js" defer></script>
-    <script src="/assets/diversity-access.js" defer></script>
+    <script src="/assets/tables.js?v=f6be1763" defer></script>
+    <script src="/assets/diversity-access.js?v=205bccd5" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to dashboard</a>
@@ -69,7 +70,7 @@
           <table>
             <caption class="sr-only">Undergraduate composition shares for Marist, peer aggregate, and aspirant aggregate</caption>
             <thead id="composition-table-head"></thead>
-            <tbody id="composition-table-body"></tbody>
+            <tbody id="composition-table-body" data-layout-table="diversity_composition"></tbody>
           </table>
         </div></details>
         <p class="chart-note" id="composition-note"></p>
@@ -102,8 +103,8 @@
         <details class="detail-disclosure"><summary>View institution values</summary><div class="table-scroll compact-table institution-table-wrap">
           <table>
             <caption class="sr-only">Institution values represented in the diversity and graduation scatterplot</caption>
-            <thead><tr><th scope="col">Institution</th><th scope="col">Group</th><th scope="col">Diversity index</th><th scope="col">Six-year graduation</th><th scope="col">Undergraduate enrollment</th></tr></thead>
-            <tbody id="scatter-table-body"></tbody>
+            <thead id="scatter-table-head"><tr><th scope="col">Institution</th><th scope="col">Group</th><th scope="col">Diversity index</th><th scope="col">Six-year graduation</th><th scope="col">Undergraduate enrollment</th></tr></thead>
+            <tbody id="scatter-table-body" data-layout-table="diversity_institutions"></tbody>
           </table>
         </div></details>
       </section>

@@ -64,18 +64,21 @@ function renderOutcomeCard(outcome) {
 
 function renderOutcomes(dataset) {
   document.querySelector("#outcome-grid").replaceChildren();
+  dataset.outcomes.forEach(renderOutcomeCard);
+  renderOutcomeTable(dataset);
+}
+
+function renderOutcomeTable(dataset) {
   document.querySelector("#outcome-table-body").replaceChildren();
-  dataset.outcomes.forEach((outcome) => {
-    renderOutcomeCard(outcome);
+  tableItems("success_outcomes", dataset.outcomes, "metric_id").forEach((outcome) => {
     const row = document.createElement("tr");
-    row.innerHTML = `<th scope="row">${outcome.display_name}</th><td>${percent(outcome.value)}</td><td>${percent(outcome.peer.median)}</td><td>${percent(outcome.peer.mean)}</td><td>${range(outcome.peer)}</td><td>${percent(outcome.aspirant.median)}</td><td>${percent(outcome.aspirant.mean)}</td><td>${range(outcome.aspirant)}</td><td>${outcome.cohort_year || outcome.data_year}</td>`;
+    row.innerHTML = `<th scope="row">${tableText(outcome.display_name)}</th><td>${percent(outcome.value)}</td><td>${percent(outcome.peer.median)}</td><td>${percent(outcome.peer.mean)}</td><td>${range(outcome.peer)}</td><td>${percent(outcome.aspirant.median)}</td><td>${percent(outcome.aspirant.mean)}</td><td>${range(outcome.aspirant)}</td><td>${outcome.cohort_year || outcome.data_year}</td>`;
     document.querySelector("#outcome-table-body").append(row);
   });
 }
 
 function renderEquity(dataset) {
   document.querySelector("#equity-chart").replaceChildren();
-  document.querySelector("#equity-table-body").replaceChildren();
   const groups = d3.group(dataset.subgroups, (item) => item.category);
   const maxGap = Math.max(20, d3.max(dataset.subgroups, (item) => Math.abs(item.gap || 0)) + 3);
   const container = d3.select("#equity-chart");
@@ -110,9 +113,14 @@ function renderEquity(dataset) {
     svg.append("text").attr("class", "axis-label").attr("x", x.range()[1]).attr("y", height - 8).attr("text-anchor", "end").text("Above overall");
   });
 
-  dataset.subgroups.forEach((item) => {
+  renderEquityTable(dataset);
+}
+
+function renderEquityTable(dataset) {
+  document.querySelector("#equity-table-body").replaceChildren();
+  tableItems("success_equity", dataset.subgroups, "subgroup_id").forEach((item) => {
     const row = document.createElement("tr");
-    row.innerHTML = `<th scope="row"><span class="table-category">${item.category}</span>${item.display_name}</th><td>${percent(item.value)}</td><td>${points(item.gap)}</td><td>${percent(item.peer.median)}</td><td>${percent(item.peer.mean)}</td><td>${percent(item.aspirant.median)}</td><td>${percent(item.aspirant.mean)}</td>`;
+    row.innerHTML = `<th scope="row"><span class="table-category">${tableText(item.category)}</span>${tableText(item.display_name)}</th><td>${percent(item.value)}</td><td>${points(item.gap)}</td><td>${percent(item.peer.median)}</td><td>${percent(item.peer.mean)}</td><td>${percent(item.aspirant.median)}</td><td>${percent(item.aspirant.mean)}</td>`;
     document.querySelector("#equity-table-body").append(row);
   });
 }
@@ -171,10 +179,14 @@ async function loadSuccessYear(year) {
 
 async function loadPage() {
   try {
+    await loadTableLayout();
     const catalog = await setupCollectionYearSelector(loadSuccessYear);
     const selectedDataset = await loadSuccessYear(catalog.selectedYear);
     renderSuccessTrends(await fetchDatasetHistory("/api/v1/success-equity", catalog.releases, selectedDataset));
   } catch (error) {
+    const status = document.querySelector("#data-status");
+    status.textContent = "The dashboard could not be loaded. Please try again later.";
+    status.setAttribute("role", "alert");
     console.error(error);
   } finally {
     window.dashboardLoading?.finish();

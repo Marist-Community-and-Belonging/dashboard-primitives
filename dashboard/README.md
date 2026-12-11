@@ -25,7 +25,7 @@ level; redirected logs remain plain. Set `DASHBOARD_LOG_LEVEL` to `debug`,
 ## Verify
 
 ```sh
-node dashboard_test.cjs
+node --test *_test.cjs
 go test -race -cover ./...
 go vet ./...
 go build -o bin/dashboard .
@@ -35,10 +35,11 @@ Frontend tests require Node.js 22 or later and use only built-in modules.
 From the repository root, `make test` runs frontend and race-enabled Go tests. Pull requests and dashboard changes run tests, vet, and a build in
 GitHub Actions.
 
-## Configure overview elements
+## Configure dashboard elements
 
 Edit [`web/dashboard.yaml`](web/dashboard.yaml) to choose the overview's
-comparison cards, trend charts, topic summaries, and tables. No JavaScript changes are needed. For example:
+comparison cards, trend charts, topic summaries, and tables, plus the topic-page
+tables described below. No JavaScript changes are needed. For example:
 
 ```yaml
 sections:
@@ -129,6 +130,49 @@ unavailable rows rather than dropping configured measures or showing zero. Add
 a `title` when a friendly label is needed even while its source is unavailable;
 otherwise the metric ID is used if the dataset's label cannot be loaded.
 
+### Topic-page tables
+
+Add any of these entries under the same `tables` map. Each accepts optional
+`title` (disclosure label) and `caption`, plus a nonempty `measures` list. Every
+measure has `source`, `metric`, and an optional plain-text `title`. Entries follow
+YAML order. Omitting a table's configuration retains its original table.
+
+| Table key | Required source | What the measures select |
+| --- | --- | --- |
+| `diversity_composition` | `race` | Race/ethnicity columns, using the IDs above |
+| `diversity_institutions` | `institutions` | Columns: `group`, `diversity_index`, `graduation_rate`, `enrollment` |
+| `success_outcomes` | `outcomes` | Outcome rows, using the IDs above |
+| `success_equity` | `subgroups` | Subgroup rows, using the IDs below |
+| `affordability_income` | `income` | Income-band rows, using the IDs above |
+
+For example, show Pell and women's graduation outcomes in that order:
+
+```yaml
+tables:
+  success_equity:
+    title: View selected graduation outcomes
+    caption: Pell recipients and women compared with institutional groups
+    measures:
+      - source: subgroups
+        metric: pell
+        title: Pell Grant recipients
+      - source: subgroups
+        metric: women
+```
+
+Supported subgroup IDs are `men`, `women`, `american_indian`, `asian`,
+`pacific_islander`, `black`, `hispanic`, `white`, `multiracial`, `unknown`,
+`nonresident`, `pell`, `subsidized_loan`, and `neither`.
+
+Topic tables cannot use `area`. Comparison-group rows and institution names
+remain fixed row headings on diversity tables; comparison statistics and cohort
+columns remain fixed on outcome tables. The institution table retains the
+institutions represented in the scatterplot. Composition tables use reported
+shares, and hiding a category does not renormalize the remaining percentages.
+Selections do not change charts, definitions, reporting periods, or exports.
+Unknown or duplicate measures and measures absent from any collection fail
+startup validation. Missing numeric values stay unavailable, never zero.
+
 Available metric IDs:
 
 - `undergraduate_enrollment`
@@ -143,11 +187,33 @@ the element number for unknown types, duplicate entries, and metric IDs missing
 from any collection. Unknown fields and invalid YAML also prevent startup.
 The validated layout is available at `GET /api/v1/dashboard-layout`.
 
-After editing, restart `go run .`, or rebuild and redeploy the binary: the YAML
-is embedded with the other web files. Configuration covers the overview's
-comparison cards, trend charts, topic summaries, the two overview tables, and
-the three section labels. Topic pages and CSV/PDF exports retain their existing content. Adding
-a new data source or chart type still requires developer work.
+By default, the YAML is embedded with the other web files; edits require
+restarting `go run .`, or rebuilding and redeploying the binary. For live YAML
+editing, run from the `dashboard` directory:
+
+```sh
+DASHBOARD_LAYOUT_FILE=web/dashboard.yaml go run .
+```
+
+`DASHBOARD_LAYOUT_FILE` can also point to an absolute path alongside a deployed
+binary. The external file must exist and validate at startup. The server checks
+it on every layout request. Open dashboard pages check every five seconds while
+visible and refresh the whole page when the validated layout changes. The
+selected year stays in the URL, and saved section expansion states are retained.
+Topic pages use the same live file. Campus Involvement does not use this layout.
+
+Invalid, incomplete, or temporarily missing files leave the last valid layout
+active and produce a server warning with the validation error. Save a corrected
+file to resume updates. Background tabs check after becoming visible; connection
+failures leave the current page in place. Disable live editing by unsetting
+`DASHBOARD_LAYOUT_FILE` and restarting. Live reload covers YAML only; JavaScript,
+HTML, CSS, and dataset changes still require a restart or rebuild.
+
+Configuration covers the overview's comparison cards, trend charts, topic
+summaries, overview and topic-page tables,
+and the three overview section labels. Topic-page charts and CSV/PDF exports
+retain their existing content. Adding a new data source or chart type still
+requires developer work.
 
 For public deployment, terminate HTTPS at a reverse proxy or CDN and enable
 gzip or Brotli there. Embedded static assets carry one-hour cache headers.
@@ -155,6 +221,8 @@ gzip or Brotli there. Embedded static assets carry one-hour cache headers.
 ## Backend layout
 
 - `application.go` loads configuration, pages, and datasets at startup.
+- `layout.go` validates YAML; `layout_reload.go` serves the last valid layout
+  and reloads the optional external file.
 - `pages.go` is the static page registry. Add a route and embedded HTML file
   there to expose another dashboard page.
 - `resources.go` owns the reusable year-versioned JSON/CSV collection loader.
@@ -181,6 +249,7 @@ Use the collection start year. The command checks the official NCES Access relea
 ## Endpoints
 
 - `GET /api/v1/health`
+- `GET /api/v1/dashboard-layout`
 - `GET /api/v1/overview/releases`
 - `GET /api/v1/overview`
 - `GET /api/v1/export.csv`

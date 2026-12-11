@@ -73,10 +73,59 @@ func TestDefaultSummaryLayout(t *testing.T) {
 	if len(app.layout.Tables["values"].Measures) != 20 || len(app.layout.Tables["history"].Measures) != 6 {
 		t.Fatalf("unexpected default tables: %+v", app.layout.Tables)
 	}
+	for name, count := range map[string]int{"diversity_composition": 9, "diversity_institutions": 4, "success_outcomes": 4, "success_equity": 14, "affordability_income": 5} {
+		if len(app.layout.Tables[name].Measures) != count {
+			t.Fatalf("table %s: got %d default measures, want %d", name, len(app.layout.Tables[name].Measures), count)
+		}
+	}
 	for index, source := range []string{"enrollment", "diversity", "success", "affordability", "campus"} {
 		if app.layout.Elements[index].Source != source {
 			t.Fatalf("summary %d = %+v, want %s", index, app.layout.Elements[index], source)
 		}
+	}
+}
+
+func TestTopicTableValidation(t *testing.T) {
+	app, err := loadApplication(webAssets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"diversity_composition", "diversity_institutions", "success_outcomes", "success_equity", "affordability_income"} {
+		t.Run(name, func(t *testing.T) {
+			measure := app.layout.Tables[name].Measures[0]
+			tests := []struct {
+				name     string
+				measures []dashboardTableMeasure
+				want     string
+			}{
+				{"valid", []dashboardTableMeasure{measure}, ""},
+				{"empty", nil, "at least one"},
+				{"duplicate", []dashboardTableMeasure{measure, measure}, "duplicate"},
+				{"wrong source", []dashboardTableMeasure{{Source: "typo", Metric: measure.Metric}}, "supports only"},
+				{"unknown metric", []dashboardTableMeasure{{Source: measure.Source, Metric: "typo"}}, "unknown measure"},
+				{"area", []dashboardTableMeasure{{Source: measure.Source, Metric: measure.Metric, Area: "ignored"}}, "cannot use area"},
+			}
+			for _, test := range tests {
+				t.Run(test.name, func(t *testing.T) {
+					err := validateDashboardTables(map[string]dashboardTable{name: {Measures: test.measures}}, app)
+					if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
+						t.Fatalf("error = %v, want %q", err, test.want)
+					}
+				})
+			}
+		})
+	}
+	for _, source := range []string{"subgroups", "institutions"} {
+		err := validateDashboardTables(map[string]dashboardTable{"values": {Measures: []dashboardTableMeasure{{Source: source, Metric: "men"}}}}, app)
+		if err == nil || !strings.Contains(err.Error(), "only supported") {
+			t.Fatalf("values accepted unsupported %s source: %v", source, err)
+		}
+	}
+	collection := app.success.byYear[app.success.defaultYear]
+	collection.dataset.Subgroups = nil
+	app.success.byYear[app.success.defaultYear] = collection
+	if err := validateDashboardTables(map[string]dashboardTable{"success_equity": app.layout.Tables["success_equity"]}, app); err == nil || !strings.Contains(err.Error(), "unknown measure") {
+		t.Fatalf("missing collection subgroup accepted: %v", err)
 	}
 }
 

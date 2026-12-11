@@ -92,13 +92,18 @@ function renderComposition(dataset) {
   });
   linkLegendHighlights(legend, chart);
 
+  renderCompositionTable(dataset);
+}
+
+function renderCompositionTable(dataset) {
+  const categories = tableItems("diversity_composition", dataset.categories, "category_id");
   const head = document.querySelector("#composition-table-head");
-  head.innerHTML = `<tr><th scope="col">Comparison</th>${dataset.categories.map((category) => `<th scope="col">${category.display_name}</th>`).join("")}</tr>`;
+  head.innerHTML = `<tr><th scope="col">Comparison</th>${categories.map((category) => `<th scope="col">${tableText(category.display_name)}</th>`).join("")}</tr>`;
   const body = document.querySelector("#composition-table-body");
   body.replaceChildren();
   dataset.groups.forEach((group) => {
     const row = document.createElement("tr");
-    row.innerHTML = `<th scope="row">${group.display_name}</th>${dataset.categories.map((category) => `<td>${formatPercent(group.reported_shares[category.category_id])}</td>`).join("")}`;
+    row.innerHTML = `<th scope="row">${tableText(group.display_name)}</th>${categories.map((category) => `<td>${formatPercent(group.reported_shares[category.category_id])}</td>`).join("")}`;
     body.append(row);
   });
 }
@@ -181,11 +186,22 @@ function renderScatter(dataset) {
       .on("blur", function () { d3.select(this).classed("is-active", false); hideDataTooltip(); });
   });
 
+  renderInstitutionTable(records);
+}
+
+function renderInstitutionTable(records) {
+  const columns = tableItems("diversity_institutions", [
+    { field: "group", display_name: "Group", format: (value) => groupStyles[value].label },
+    { field: "diversity_index", display_name: "Diversity index", format: (value) => Number.isFinite(value) ? indexFormat.format(value) : "Unavailable" },
+    { field: "graduation_rate", display_name: "Six-year graduation", format: formatPercent },
+    { field: "enrollment", display_name: "Undergraduate enrollment", format: (value) => Number.isFinite(value) ? numberFormat.format(value) : "Unavailable" },
+  ], "field");
+  document.querySelector("#scatter-table-head").innerHTML = `<tr><th scope="col">Institution</th>${columns.map((column) => `<th scope="col">${tableText(column.display_name)}</th>`).join("")}</tr>`;
   const body = document.querySelector("#scatter-table-body");
   body.replaceChildren();
   records.forEach((record) => {
     const row = document.createElement("tr");
-    row.innerHTML = `<th scope="row">${record.institution_name}</th><td>${groupStyles[record.group].label}</td><td>${indexFormat.format(record.diversity_index)}</td><td>${formatPercent(record.graduation_rate)}</td><td>${numberFormat.format(record.enrollment)}</td>`;
+    row.innerHTML = `<th scope="row">${tableText(record.institution_name)}</th>${columns.map((column) => `<td>${tableText(column.format(record[column.field]))}</td>`).join("")}`;
     body.append(row);
   });
 }
@@ -251,10 +267,14 @@ async function loadDiversityYear(year) {
 
 async function loadPage() {
   try {
+    await loadTableLayout();
     const catalog = await setupCollectionYearSelector(loadDiversityYear);
     const selectedDataset = await loadDiversityYear(catalog.selectedYear);
     renderDiversityTrend(await fetchDatasetHistory("/api/v1/diversity-access", catalog.releases, selectedDataset));
   } catch (error) {
+    const status = document.querySelector("#data-status");
+    status.textContent = "The dashboard could not be loaded. Please try again later.";
+    status.setAttribute("role", "alert");
     console.error(error);
   } finally {
     window.dashboardLoading?.finish();

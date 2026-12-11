@@ -93,6 +93,102 @@ tables:
         metric: average_net_price
       - source: overview
         metric: pell_share
+  diversity_composition:
+    title: View exact composition values
+    caption: Undergraduate composition shares for Marist, peer aggregate, and aspirant aggregate
+    measures:
+      - source: race
+        metric: white
+      - source: race
+        metric: black
+      - source: race
+        metric: hispanic
+      - source: race
+        metric: asian
+      - source: race
+        metric: pacific_islander
+      - source: race
+        metric: american_indian
+      - source: race
+        metric: multiracial
+      - source: race
+        metric: unknown
+      - source: race
+        metric: nonresident
+  diversity_institutions:
+    title: View institution values
+    caption: Institution values represented in the diversity and graduation scatterplot
+    measures:
+      - source: institutions
+        metric: group
+        title: Group
+      - source: institutions
+        metric: diversity_index
+        title: Diversity index
+      - source: institutions
+        metric: graduation_rate
+        title: Six-year graduation
+      - source: institutions
+        metric: enrollment
+        title: Undergraduate enrollment
+  success_outcomes:
+    title: View exact values
+    caption: Institution-wide outcome comparisons
+    measures:
+      - source: outcomes
+        metric: retention
+      - source: outcomes
+        metric: four_year_graduation
+      - source: outcomes
+        metric: six_year_graduation
+      - source: outcomes
+        metric: pell_six_year_graduation
+  success_equity:
+    title: View exact subgroup values
+    caption: Marist subgroup six-year graduation outcomes and comparison summaries
+    measures:
+      - source: subgroups
+        metric: men
+      - source: subgroups
+        metric: women
+      - source: subgroups
+        metric: american_indian
+      - source: subgroups
+        metric: asian
+      - source: subgroups
+        metric: pacific_islander
+      - source: subgroups
+        metric: black
+      - source: subgroups
+        metric: hispanic
+      - source: subgroups
+        metric: white
+      - source: subgroups
+        metric: multiracial
+      - source: subgroups
+        metric: unknown
+      - source: subgroups
+        metric: nonresident
+      - source: subgroups
+        metric: pell
+      - source: subgroups
+        metric: subsidized_loan
+      - source: subgroups
+        metric: neither
+  affordability_income:
+    title: View exact values
+    caption: Net price by family-income band
+    measures:
+      - source: income
+        metric: income_0_30
+      - source: income
+        metric: income_30_48
+      - source: income
+        metric: income_48_75
+      - source: income
+        metric: income_75_110
+      - source: income
+        metric: income_over_110
 elements:
   - type: summary
     source: enrollment

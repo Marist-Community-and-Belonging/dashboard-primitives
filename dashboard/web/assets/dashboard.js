@@ -102,17 +102,6 @@ function renderDashboardSnapshot(dataset, related) {
     .map((element) => snapshotCard({ ...summaries[element.source], ...element })));
 }
 
-function tableText(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-}
-
-function applyOverviewTables() {
-  Object.entries(dashboardState.layout.tables || {}).forEach(([name, config]) => {
-    if (config.title) document.querySelector(`#overview-${name}-summary`).textContent = config.title;
-    if (config.caption) document.querySelector(`#overview-${name}-caption`).textContent = config.caption;
-  });
-}
-
 function renderMaristValues(dataset, related) {
   const rows = [];
   const add = (source, metric, area, name, value, unit, period) => rows.push({ source, metric, area, name, value, unit, period });
@@ -171,10 +160,10 @@ function renderOverviewTrends() {
   });
   const latestMetrics = dashboardState.history.at(-1).metrics;
   const configured = dashboardState.layout.tables?.history;
-  const metrics = configured ? configured.measures.map((measure) => ({
-    ...latestMetrics.find((metric) => metric.metric_id === measure.metric),
-    display_name: measure.title || latestMetrics.find((metric) => metric.metric_id === measure.metric).display_name,
-  })) : latestMetrics;
+  const metrics = configured ? configured.measures.map((measure) => {
+    const metric = latestMetrics.find((metric) => metric.metric_id === measure.metric);
+    return { ...metric, display_name: measure.title || metric.display_name };
+  }) : latestMetrics;
   document.querySelector("#overview-history-head").innerHTML = `<tr><th scope="col">Collection</th>${metrics.map((metric) => `<th scope="col">${tableText(metric.display_name)}</th>`).join("")}</tr>`;
   document.querySelector("#overview-history-body").innerHTML = dashboardState.history.map((dataset) => `<tr><th scope="row">${tableText(dataset.release.collection_year)}</th>${metrics.map(({ metric_id }) => {
     const metric = dataset.metrics.find((item) => item.metric_id === metric_id);
@@ -350,11 +339,8 @@ async function loadYear(year) {
 async function loadDashboard() {
   const status = document.querySelector("#data-status");
   try {
-    const layoutResponse = await fetch("/api/v1/dashboard-layout", { headers: { Accept: "application/json" } });
-    if (!layoutResponse.ok) throw new Error(`Layout request failed with ${layoutResponse.status}`);
-    dashboardState.layout = await layoutResponse.json();
+    dashboardState.layout = await loadTableLayout();
     applyOverviewSections();
-    applyOverviewTables();
     const catalog = await setupCollectionYearSelector(loadYear);
     const selectedDataset = await loadYear(catalog.selectedYear);
     dashboardState.history = await fetchDatasetHistory("/api/v1/overview", catalog.releases, selectedDataset);

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/deglebe/flare"
@@ -24,6 +25,10 @@ func newRouterWithLogger(content fs.FS, logger *slog.Logger) (*flare.Engine, err
 	if err != nil {
 		return nil, err
 	}
+	layoutHandler, err := dashboardLayoutHandler(application, os.Getenv("DASHBOARD_LAYOUT_FILE"), logger)
+	if err != nil {
+		return nil, err
+	}
 
 	router := flare.New()
 	router.Use(requestLogger(logger), securityHeaders(), recoveryLogger(logger), assetCacheHeaders())
@@ -35,9 +40,7 @@ func newRouterWithLogger(content fs.FS, logger *slog.Logger) (*flare.Engine, err
 	router.Group("/assets").StaticFS("/", assets)
 
 	registerPages(router, application.pages)
-	router.GET(apiPrefix+"/dashboard-layout", func(c *flare.Ctx) {
-		c.JSON(http.StatusOK, application.layout)
-	})
+	router.GET(apiPrefix+"/dashboard-layout", layoutHandler)
 	registerAPI(router.Group(apiPrefix), application)
 
 	indexHTML := application.pages["/"]

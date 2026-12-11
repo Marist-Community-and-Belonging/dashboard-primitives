@@ -6,7 +6,7 @@ test-go:
 	cd dashboard && go test -race -cover ./...
 
 test-js:
-	node dashboard/dashboard_test.cjs
+	node --test dashboard/*_test.cjs
 
 check-go:
 	cd dashboard && go vet ./...

@@ -49,6 +49,11 @@ func loadDashboardLayout(content fs.FS, app application) (dashboardLayout, error
 	if err != nil {
 		return dashboardLayout{}, fmt.Errorf("read %s: %w", path, err)
 	}
+	return parseDashboardLayout(payload, app)
+}
+
+func parseDashboardLayout(payload []byte, app application) (dashboardLayout, error) {
+	const path = "dashboard YAML"
 	var layout dashboardLayout
 	decoder := yaml.NewDecoder(bytes.NewReader(payload))
 	decoder.KnownFields(true)
@@ -114,9 +119,16 @@ func loadDashboardLayout(content fs.FS, app application) (dashboardLayout, error
 }
 
 func validateDashboardTables(tables map[string]dashboardTable, app application) error {
+	topicSources := map[string]string{
+		"diversity_composition":  "race",
+		"diversity_institutions": "institutions",
+		"success_outcomes":       "outcomes",
+		"success_equity":         "subgroups",
+		"affordability_income":   "income",
+	}
 	for name, table := range tables {
-		if name != "values" && name != "history" {
-			return fmt.Errorf("unknown table %q; use values or history", name)
+		if name != "values" && name != "history" && topicSources[name] == "" {
+			return fmt.Errorf("unknown table %q; use values, history, diversity_composition, diversity_institutions, success_outcomes, success_equity, or affordability_income", name)
 		}
 		if len(table.Measures) == 0 {
 			return fmt.Errorf("table %s: measures must contain at least one entry", name)
@@ -126,6 +138,9 @@ func validateDashboardTables(tables map[string]dashboardTable, app application) 
 			label := fmt.Sprintf("table %s: measure %d", name, index+1)
 			if name == "history" && (measure.Source != "overview" || measure.Area != "") {
 				return fmt.Errorf("%s: history supports only overview measures and cannot use area", label)
+			}
+			if source := topicSources[name]; source != "" && (measure.Source != source || measure.Area != "") {
+				return fmt.Errorf("%s: %s supports only %s measures and cannot use area", label, name, source)
 			}
 			key := measure.Source + ":" + measure.Metric
 			if seen[key] {
@@ -153,6 +168,18 @@ func validateDashboardTables(tables map[string]dashboardTable, app application) 
 					for _, band := range app.affordability.byYear[year].dataset.IncomeBands {
 						found = found || band.BandID == measure.Metric
 					}
+				case "subgroups":
+					if name != "success_equity" {
+						return fmt.Errorf("%s: subgroups is only supported for success_equity", label)
+					}
+					for _, subgroup := range app.success.byYear[year].dataset.Subgroups {
+						found = found || subgroup.SubgroupID == measure.Metric
+					}
+				case "institutions":
+					if name != "diversity_institutions" {
+						return fmt.Errorf("%s: institutions is only supported for diversity_institutions", label)
+					}
+					found = measure.Metric == "group" || measure.Metric == "diversity_index" || measure.Metric == "graduation_rate" || measure.Metric == "enrollment"
 				default:
 					return fmt.Errorf("%s: unknown source %q; use overview, composition, race, outcomes, or income", label, measure.Source)
 				}
